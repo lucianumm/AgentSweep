@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AgentSweep
+Comment=See and clean what coding agents leave behind
+Comment[pt_BR]=Veja e limpe o que os agentes de código deixam para trás
+Exec=agentsweep-desktop
+Icon=agentsweep
+StartupWMClass=agentsweep-desktop
+Categories=Utility;Development;
+Terminal=false

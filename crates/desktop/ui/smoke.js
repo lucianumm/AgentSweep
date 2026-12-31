@@ -1,0 +1,51 @@
+/* Drives the real window over the synthetic profile. Debug builds only. */
+(async () => {
+  const fail = [], check = (ok, what) => { if (!ok) fail.push(what); };
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (f, what) => { for (let i = 0; i < 150; i++) { if (f()) return; await pause(40); } throw new Error(what); };
+  const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
+  const idle = () => !app.state.job;
+  addEventListener('error', e => fail.push(e.message));
+  addEventListener('unhandledrejection', e => fail.push(String(e.reason)));
+  addEventListener('securitypolicyviolation', e => fail.push('policy: ' + e.blockedURI));
+  try {
+    await until(() => app.state.scan && idle(), 'first scan');
+    await document.fonts.ready;
+    check(document.fonts.check('16px Geologica'), 'font');
+    const count = app.state.scan.residues.length;
+    check(count > 20, 'residue: ' + count);
+    check(all('.stratum').length === app.state.scan.projects.length, 'strata');
+    for (const e of [document.documentElement, $('#main'), $('#core')]) check(e.scrollWidth <= e.clientWidth + 1, 'overflow ' + e.id);
+    $('[data-lang=en]').click();
+    check(document.documentElement.lang === 'en' && $('#top').textContent.includes('Quarantine'), 'language');
+    all('.stratum')[1].click();
+    check($('.place h1').textContent === app.state.scan.projects[1].name, 'project');
+    $('.what').focus();
+    $('.what').click();
+    check($('.more code') && document.activeElement.matches('.what'), 'details keep the focus');
+    $('[data-project=all]').click();
+    const q = $('#query');
+    q.value = 'checkout';
+    q.dispatchEvent(new Event('input', {bubbles: true}));
+    check(all('.row').length === 1, 'search: ' + all('.row').length);
+    app.state.query = '';
+    $('[data-project=all]').click();
+    $('[data-do=connect]').click();
+    check($('#snippet').textContent.includes('mcp'), 'connect');
+    $('#dialog [data-do=close]').click();
+    const work = app.state.scan.residues.filter(r => !r.busy && r.level === 'safe').length;
+    $('[data-all=safe]').click();
+    check(app.state.picked.size === work && !$('#tray').hidden, 'selection');
+    $('[data-do=clean]').click();
+    await until(() => idle() && app.state.held.length, 'clean');
+    check(app.state.held.length === work, `held ${app.state.held.length} of ${work}: ${$('#toast').textContent}`);
+    check(app.state.scan.residues.length === count - work, 'rescan');
+    $('[data-do=held]').click();
+    $('[data-restore]').click();
+    await until(() => idle() && app.state.held.length === work - 1 && app.state.scan.residues.length === count - work + 1, 'restore');
+    $('.acts [data-purge]').click();
+    $('#dialog [data-do=purge]').click();
+    await until(() => idle() && app.state.held.length === work - 2, 'purge');
+  } catch (e) { fail.push(String(e.message ?? e)); }
+  window.ipc.postMessage(JSON.stringify({id: 0, op: 'test', args: {ok: !fail.length, fail}}));
+})();
